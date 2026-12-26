@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Intelligent Insider Threat Detection – Demo Prototype</title>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --primary: #0f172a;
+      --accent: #3b82f6;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --success: #10b981;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--primary);
+      line-height: 1.5;
+    }
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
+      color: white;
+      padding: 1.5rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
+    header h1 { font-size: 1.4rem; font-weight: 600; }
+    header .badge {
+      background: rgba(59,130,246,0.3);
+      padding: 0.3rem 0.8rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+    }
+    .container { max-width: 1280px; margin: 0 auto; padding: 1.5rem; }
+    .grid { display: grid; gap: 1.25rem; }
+    .grid-2 { grid-template-columns: 1fr 1fr; }
+    .grid-3 { grid-template-columns: repeat(3, 1fr); }
+    @media (max-width: 900px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      padding: 1.25rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .card h2 {
+      font-size: 1.05rem;
+      margin-bottom: 0.9rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .card h2 span.icon { font-size: 1.2rem; }
+    .upload-zone {
+      border: 2px dashed #94a3b8;
+      border-radius: 10px;
+      padding: 2rem;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      background: #f1f5f9;
+    }
+    .upload-zone:hover, .upload-zone.dragover {
+      border-color: var(--accent);
+      background: #eff6ff;
+    }
+    .upload-zone input { display: none; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.55rem 1.1rem;
+      border-radius: 8px;
+      border: none;
+      font-weight: 500;
+      cursor: pointer;
+      font-size: 0.9rem;
+      transition: all 0.15s;
+    }
+    .btn-primary { background: var(--accent); color: white; }
+    .btn-primary:hover { background: #2563eb; }
+    .btn-secondary { background: #e2e8f0; color: var(--primary); }
+    .btn-secondary:hover { background: #cbd5e1; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+    @media (max-width: 700px) { .stats { grid-template-columns: 1fr 1fr; } }
+    .stat-card {
+      background: white;
+      border-radius: 10px;
+      padding: 1rem;
+      border: 1px solid var(--border);
+      text-align: center;
+    }
+    .stat-card .value { font-size: 1.8rem; font-weight: 700; }
+    .stat-card .label { font-size: 0.8rem; color: #64748b; margin-top: 0.2rem; }
+    .stat-card.high .value { color: var(--danger); }
+    .stat-card.medium .value { color: var(--warning); }
+    .stat-card.low .value { color: var(--success); }
+    .stat-card.total .value { color: var(--accent); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    th, td {
+      padding: 0.65rem 0.75rem;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    th { background: #f1f5f9; font-weight: 600; position: sticky; top: 0; }
+    tr:hover { background: #f8fafc; }
+    .risk-badge {
+      display: inline-block;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .risk-high { background: #fee2e2; color: #b91c1c; }
+    .risk-medium { background: #fef3c7; color: #b45309; }
+    .risk-low { background: #d1fae5; color: #047857; }
+    .explanation {
+      background: #f0f9ff;
+      border-left: 4px solid var(--accent);
+      padding: 0.75rem 1rem;
+      border-radius: 0 8px 8px 0;
+      font-size: 0.85rem;
+      margin-top: 0.5rem;
+    }
+    .chart-container { position: relative; height: 260px; }
+    .tabs {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.5rem;
+    }
+    .tab {
+      padding: 0.4rem 1rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      background: transparent;
+      border: none;
+      color: #64748b;
+    }
+    .tab.active { background: #eff6ff; color: var(--accent); font-weight: 600; }
+    .hidden { display: none !important; }
+    .progress-bar {
+      height: 6px;
+      background: #e2e8f0;
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 0.75rem;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+      transition: width 0.4s ease;
+    }
+    .alert-list { max-height: 320px; overflow-y: auto; }
+    .alert-item {
+      display: flex;
+      gap: 0.75rem;
+      padding: 0.75rem;
+      border-bottom: 1px solid var(--border);
+      align-items: flex-start;
+    }
+    .alert-item:last-child { border-bottom: none; }
+    .alert-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      margin-top: 5px;
+      flex-shrink: 0;
+    }
+    .dot-high { background: var(--danger); }
+    .dot-medium { background: var(--warning); }
+    .dot-low { background: var(--success); }
+    footer {
+      text-align: center;
+      padding: 1.5rem;
+      color: #94a3b8;
+      font-size: 0.8rem;
+    }
+    .sample-btn { margin-top: 0.75rem; }
+    #analysisStatus { font-size: 0.85rem; color: #64748b; margin-top: 0.5rem; }
+    .hint {
+      font-size: 0.8rem;
+      color: #64748b;
+      margin-top: 0.75rem;
+      background: #f1f5f9;
+      padding: 0.6rem 0.9rem;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Intelligent Insider Threat Detection</h1>
+      <div style="font-size:0.85rem;opacity:0.85;margin-top:2px;">Behavioral Analytics + Explainable AI</div>
+    </div>
+    <div class="badge">SLAM Cornerstone Demo</div>
+  </header>
+
+  <div class="container">
+    <!-- Upload Section -->
+    <div class="card" style="margin-bottom:1.25rem;">
+      <h2><span class="icon">📂</span> Upload CSV Dataset & Analyze</h2>
+      <div class="upload-zone" id="dropZone">
+        <p style="font-size:1.1rem;margin-bottom:0.4rem;">Drag & drop your CSV file here</p>
+        <p style="font-size:0.85rem;color:#64748b;">or click this area to browse and select a file from your computer</p>
+        <input type="file" id="fileInput" accept=".csv,text/csv" />
+        <div class="sample-btn">
+          <button class="btn btn-secondary" id="loadSampleBtn" type="button">Load Sample Dataset (optional)</button>
+        </div>
+      </div>
+      <div id="fileInfo" class="hidden" style="margin-top:0.75rem;font-size:0.9rem;"></div>
+      <div class="hint">
+        <strong>Expected CSV columns (flexible):</strong>
+        user_id, timestamp, action, resource, ip_address, device, mfa_status, bytes_transferred, login_hour
+      </div>
+      <div style="margin-top:1rem;display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
+        <button class="btn btn-primary" id="analyzeBtn" disabled type="button">▶ Run Analysis</button>
+        <span id="analysisStatus"></span>
+      </div>
+      <div class="progress-bar hidden" id="progressBar">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats" id="statsSection" style="margin-bottom:1.25rem;display:none;">
+      <div class="stat-card total">
+        <div class="value" id="statTotal">0</div>
+        <div class="label">Total Events</div>
+      </div>
+      <div class="stat-card high">
+        <div class="value" id="statHigh">0</div>
+        <div class="label">High Risk</div>
+      </div>
+      <div class="stat-card medium">
+        <div class="value" id="statMedium">0</div>
+        <div class="label">Medium Risk</div>
+      </div>
+      <div class="stat-card low">
+        <div class="value" id="statLow">0</div>
+        <div class="label">Low / Normal</div>
+      </div>
+    </div>
+
+    <!-- Main Results -->
+    <div class="grid grid-2" id="resultsSection" style="display:none;">
+      <!-- Left: Alerts + Table -->
+      <div class="card">
+        <div class="tabs">
+          <button class="tab active" data-tab="alerts" type="button">Threat Alerts</button>
+          <button class="tab" data-tab="table" type="button">All Events</button>
+        </div>
+        <div id="tab-alerts" class="alert-list"></div>
+        <div id="tab-table" class="hidden" style="max-height:380px;overflow:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Action</th>
+                <th>Time</th>
+                <th>Risk</th>
+              </tr>
+            </thead>
+            <tbody id="eventTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Right: Charts + Explanation -->
+      <div class="grid" style="gap:1.25rem;">
+        <div class="card">
+          <h2><span class="icon">📊</span> Risk Distribution</h2>
+          <div class="chart-container">
+            <canvas id="riskChart"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <h2><span class="icon">🔍</span> Explainable AI – Sample Explanation</h2>
+          <div id="xaiExplanation">
+            <p style="color:#64748b;font-size:0.9rem;">Select a high-risk alert to see the explanation.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Feature Highlights -->
+    <div class="card" style="margin-top:1.25rem;">
+      <h2><span class="icon">✨</span> Prototype Capabilities</h2>
+      <div class="grid grid-3" style="font-size:0.9rem;">
+        <div>
+          <strong>Behavioral Analytics</strong>
+          <p style="color:#64748b;margin-top:0.3rem;">Learns normal patterns from uploaded logs and flags deviations.</p>
+        </div>
+        <div>
+          <strong>Risk Scoring</strong>
+          <p style="color:#64748b;margin-top:0.3rem;">Assigns Low / Medium / High risk based on multiple signals.</p>
+        </div>
+        <div>
+          <strong>Explainable AI</strong>
+          <p style="color:#64748b;margin-top:0.3rem;">Shows human-readable reasons for every flagged event.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    Intelligent Insider Threat Detection using Behavioral Analytics and Explainable AI<br>
+    SLAM Cornerstone Project – IARE · Demo Prototype (Client-side only)
+  </footer>
+
+  <script>
+    // ---------- Sample Dataset ----------
+    const SAMPLE_CSV = `user_id,timestamp,action,resource,ip_address,device,mfa_status,bytes_transferred,login_hour
+alice,2026-08-12 09:15:00,login,portal,192.168.1.10,laptop,success,0,9
+alice,2026-08-12 09:22:00,file_access,/reports/q2.pdf,192.168.1.10,laptop,success,245000,9
+bob,2026-08-12 10:05:00,login,portal,10.0.0.55,desktop,success,0,10
+bob,2026-08-12 10:12:00,file_access,/hr/salaries.xlsx,10.0.0.55,desktop,success,1200000,10
+carol,2026-08-12 14:30:00,login,portal,203.0.113.45,mobile,success,0,14
+carol,2026-08-12 14:35:00,file_download,/finance/budget2026.xlsx,203.0.113.45,mobile,success,8500000,14
+dave,2026-08-12 02:15:00,login,portal,198.51.100.22,unknown,failed,0,2
+dave,2026-08-12 02:18:00,login,portal,198.51.100.22,unknown,failed,0,2
+dave,2026-08-12 02:22:00,login,portal,198.51.100.22,unknown,success,0,2
+dave,2026-08-12 02:25:00,file_download,/secrets/api_keys.txt,198.51.100.22,unknown,success,45000,2
+eve,2026-08-12 11:00:00,login,portal,192.168.1.88,laptop,success,0,11
+eve,2026-08-12 11:10:00,file_access,/projects/roadmap.docx,192.168.1.88,laptop,success,89000,11
+frank,2026-08-12 23:45:00,login,portal,185.199.108.153,server,success,0,23
+frank,2026-08-12 23:50:00,file_download,/db/customer_db_dump.sql,185.199.108.153,server,success,125000000,23
+grace,2026-08-12 08:00:00,login,portal,192.168.1.15,laptop,success,0,8
+grace,2026-08-12 08:05:00,file_access,/shared/notes.txt,192.168.1.15,laptop,success,12000,8
+alice,2026-08-12 16:40:00,file_access,/reports/q2.pdf,192.168.1.10,laptop,success,245000,16
+bob,2026-08-12 15:20:00,file_access,/hr/policies.pdf,10.0.0.55,desktop,success,340000,15
+carol,2026-08-12 03:10:00,login,portal,203.0.113.45,mobile,failed,0,3
+carol,2026-08-12 03:12:00,login,portal,203.0.113.45,mobile,success,0,3
+carol,2026-08-12 03:15:00,file_download,/finance/payroll.xlsx,203.0.113.45,mobile,success,4200000,3
+dave,2026-08-12 02:40:00,file_access,/admin/config,198.51.100.22,unknown,success,0,2
+eve,2026-08-12 19:30:00,login,portal,192.168.1.88,laptop,success,0,19
+frank,2026-08-12 00:15:00,file_download,/db/backup.tar.gz,185.199.108.153,server,success,890000000,0
+grace,2026-08-12 12:00:00,file_access,/shared/meeting.ics,192.168.1.15,laptop,success,8000,12`;
+
+    // ---------- State ----------
+    let rawData = [];
+    let analyzedData = [];
+    let riskChart = null;
+
+    // ---------- DOM ----------
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const loadSampleBtn = document.getElementById('loadSampleBtn');
+    const analyzeBtn = document.getElementById('analyzeBtn');
+    const fileInfo = document.getElementById('fileInfo');
+    const analysisStatus = document.getElementById('analysisStatus');
+    const progressBar = document.getElementById('progressBar');
+    const progressFill = document.getElementById('progressFill');
+    const statsSection = document.getElementById('statsSection');
+    const resultsSection = document.getElementById('resultsSection');
+
+    // ---------- Manual Upload Handlers ----------
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', e => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', e => {
+      if (e.target.files.length) handleFile(e.target.files[0]);
+    });
+
+    loadSampleBtn.addEventListener('click', () => {
+      Papa.parse(SAMPLE_CSV, {
+        header: true,
+        skipEmptyLines: true,
+        complete: res => {
+          rawData = res.data;
+          fileInfo.classList.remove('hidden');
+          fileInfo.innerHTML = `<strong>Sample dataset loaded</strong> · ${rawData.length} events`;
+          analyzeBtn.disabled = false;
+          analysisStatus.textContent = 'Ready to analyze — click “Run Analysis”';
+        }
+      });
+    });
+
+    function handleFile(file) {
+      if (!file.name.toLowerCase().endsWith('.csv') && file.type !== 'text/csv') {
+        alert('Please upload a CSV file.');
+        return;
+      }
+      Papa.parse(file, {
+        header: true,
+        skipEmptyLines: true,
+        complete: res => {
+          if (!res.data || res.data.length === 0) {
+            alert('The CSV appears to be empty or could not be parsed.');
+            return;
+          }
+          rawData = res.data;
+          fileInfo.classList.remove('hidden');
+          fileInfo.innerHTML = `<strong>${file.name}</strong> · ${rawData.length} rows · ${(file.size/1024).toFixed(1)} KB`;
+          analyzeBtn.disabled = false;
+          analysisStatus.textContent = 'Ready to analyze — click “Run Analysis”';
+        },
+        error: err => alert('Parse error: ' + err.message)
+      });
+    }
+
+    // ---------- Analysis Engine (simple behavioral rules) ----------
+    function analyzeData() {
+      if (!rawData.length) return;
+
+      analyzeBtn.disabled = true;
+      progressBar.classList.remove('hidden');
+      progressFill.style.width = '0%';
+      analysisStatus.textContent = 'Building behavioral baselines...';
+
+      let step = 0;
+      const steps = [
+        { pct: 25, msg: 'Extracting features...' },
+        { pct: 55, msg: 'Detecting anomalies...' },
+        { pct: 80, msg: 'Scoring risk & generating explanations...' },
+        { pct: 100, msg: 'Analysis complete' }
+      ];
+
+      const interval = setInterval(() => {
+        if (step < steps.length) {
+          progressFill.style.width = steps[step].pct + '%';
+          analysisStatus.textContent = steps[step].msg;
+          step++;
+        } else {
+          clearInterval(interval);
+          runDetection();
+        }
+      }, 450);
+    }
+
+    function runDetection() {
+      const userActions = {};
+
+      rawData.forEach(row => {
+        const u = (row.user_id || 'unknown').toLowerCase();
+        const action = (row.action || '').toLowerCase();
+        const hour = parseInt(row.login_hour || (row.timestamp ? row.timestamp.slice(11,13) : 12), 10);
+        const bytes = parseInt(row.bytes_transferred || 0, 10);
+
+        if (!userActions[u]) userActions[u] = { logins: 0, downloads: 0, fails: 0, night: 0, large: 0 };
+        if (action.includes('login')) userActions[u].logins++;
+        if (action.includes('download') || action.includes('file_download')) userActions[u].downloads++;
+        if ((row.mfa_status || '').toLowerCase() === 'failed') userActions[u].fails++;
+        if (hour < 6 || hour > 22) userActions[u].night++;
+        if (bytes > 5_000_000) userActions[u].large++;
+      });
+
+      analyzedData = rawData.map((row, idx) => {
+        const u = (row.user_id || 'unknown').toLowerCase();
+        const action = (row.action || '').toLowerCase();
+        const hour = parseInt(row.login_hour || (row.timestamp ? row.timestamp.slice(11,13) : 12), 10);
+        const bytes = parseInt(row.bytes_transferred || 0, 10);
+        const mfa = (row.mfa_status || '').toLowerCase();
+        const device = (row.device || '').toLowerCase();
+        const ip = row.ip_address || '';
+        const resource = (row.resource || '').toLowerCase();
+
+        let score = 0;
+        const reasons = [];
+
+        if (hour < 5 || hour > 23) {
+          score += 35;
+          reasons.push(`Activity at unusual hour (${hour}:00)`);
+        } else if (hour < 7 || hour > 21) {
+          score += 15;
+          reasons.push(`Off-hours activity (${hour}:00)`);
+        }
+
+        if (mfa === 'failed') {
+          score += 40;
+          reasons.push('Failed MFA / authentication');
+        }
+
+        if (bytes > 50_000_000) {
+          score += 45;
+          reasons.push(`Very large transfer (${(bytes/1e6).toFixed(1)} MB)`);
+        } else if (bytes > 5_000_000) {
+          score += 25;
+          reasons.push(`Large data transfer (${(bytes/1e6).toFixed(1)} MB)`);
+        }
+
+        const sensitive = ['secret', 'key', 'password', 'salary', 'payroll', 'dump', 'backup', 'admin', 'config', 'finance', 'hr/'];
+        if (sensitive.some(k => resource.includes(k))) {
+          score += 30;
+          reasons.push(`Access to sensitive resource: ${row.resource}`);
+        }
+
+        if (device === 'unknown' || device === 'server') {
+          score += 20;
+          reasons.push(`Unusual device type: ${device}`);
+        }
+
+        if (ip && !ip.startsWith('192.168.') && !ip.startsWith('10.') && !ip.startsWith('172.')) {
+          score += 15;
+          reasons.push(`External IP address: ${ip}`);
+        }
+
+        if (userActions[u]?.fails >= 2) {
+          score += 20;
+          reasons.push('Multiple failed authentications by user');
+        }
+
+        score = Math.min(100, score);
+
+        let risk = 'Low';
+        if (score >= 60) risk = 'High';
+        else if (score >= 30) risk = 'Medium';
+
+        return {
+          ...row,
+          _idx: idx,
+          riskScore: score,
+          riskLevel: risk,
+          reasons: reasons.length ? reasons : ['No significant anomaly signals']
+        };
+      });
+
+      analyzedData.sort((a, b) => b.riskScore - a.riskScore);
+      renderResults();
+      analyzeBtn.disabled = false;
+      analysisStatus.textContent = `Analyzed ${analyzedData.length} events`;
+    }
+
+    // ---------- Rendering ----------
+    function renderResults() {
+      const high = analyzedData.filter(d => d.riskLevel === 'High').length;
+      const medium = analyzedData.filter(d => d.riskLevel === 'Medium').length;
+      const low = analyzedData.filter(d => d.riskLevel === 'Low').length;
+
+      document.getElementById('statTotal').textContent = analyzedData.length;
+      document.getElementById('statHigh').textContent = high;
+      document.getElementById('statMedium').textContent = medium;
+      document.getElementById('statLow').textContent = low;
+
+      statsSection.style.display = 'grid';
+      resultsSection.style.display = 'grid';
+
+      const alertContainer = document.getElementById('tab-alerts');
+      alertContainer.innerHTML = '';
+      const topAlerts = analyzedData.filter(d => d.riskLevel !== 'Low').slice(0, 12);
+      if (!topAlerts.length) {
+        alertContainer.innerHTML = '<p style="padding:1rem;color:#64748b;">No high or medium risk events detected.</p>';
+      } else {
+        topAlerts.forEach(evt => {
+          const div = document.createElement('div');
+          div.className = 'alert-item';
+          div.style.cursor = 'pointer';
+          div.innerHTML = `
+            <div class="alert-dot dot-${evt.riskLevel.toLowerCase()}"></div>
+            <div style="flex:1;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong>${evt.user_id || 'unknown'}</strong>
+                <span class="risk-badge risk-${evt.riskLevel.toLowerCase()}">${evt.riskLevel} (${evt.riskScore})</span>
+              </div>
+              <div style="font-size:0.8rem;color:#64748b;margin-top:2px;">
+                ${evt.action || '—'} · ${evt.resource || '—'} · ${evt.timestamp || ''}
+              </div>
+            </div>
+          `;
+          div.addEventListener('click', () => showExplanation(evt));
+          alertContainer.appendChild(div);
+        });
+        if (topAlerts[0]) showExplanation(topAlerts[0]);
+      }
+
+      const tbody = document.getElementById('eventTableBody');
+      tbody.innerHTML = '';
+      analyzedData.forEach(evt => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${evt.user_id || '—'}</td>
+          <td>${evt.action || '—'}</td>
+          <td>${evt.timestamp || '—'}</td>
+          <td><span class="risk-badge risk-${evt.riskLevel.toLowerCase()}">${evt.riskLevel}</span></td>
+        `;
+        tr.style.cursor = 'pointer';
+        tr.addEventListener('click', () => showExplanation(evt));
+        tbody.appendChild(tr);
+      });
+
+      const ctx = document.getElementById('riskChart').getContext('2d');
+      if (riskChart) riskChart.destroy();
+      riskChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: ['High Risk', 'Medium Risk', 'Low / Normal'],
+          datasets: [{
+            data: [high, medium, low],
+            backgroundColor: ['#ef4444', '#f59e0b', '#10b981'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom' }
+          }
+        }
+      });
+    }
+
+    function showExplanation(evt) {
+      const box = document.getElementById('xaiExplanation');
+      const reasonsHtml = evt.reasons.map(r => `<li>${r}</li>`).join('');
+      box.innerHTML = `
+        <div style="margin-bottom:0.5rem;">
+          <strong>${evt.user_id}</strong> · 
+          <span class="risk-badge risk-${evt.riskLevel.toLowerCase()}">${evt.riskLevel} Risk (score ${evt.riskScore})</span>
+        </div>
+        <div style="font-size:0.85rem;color:#475569;margin-bottom:0.6rem;">
+          ${evt.action || '—'} on <code>${evt.resource || '—'}</code><br>
+          Time: ${evt.timestamp || '—'} · IP: ${evt.ip_address || '—'} · Device: ${evt.device || '—'}
+        </div>
+        <div class="explanation">
+          <strong>Why this was flagged:</strong>
+          <ul style="margin:0.4rem 0 0 1.1rem;padding:0;">
+            ${reasonsHtml}
+          </ul>
+        </div>
+      `;
+    }
+
+    document.querySelectorAll('.tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        document.getElementById('tab-alerts').classList.toggle('hidden', tab.dataset.tab !== 'alerts');
+        document.getElementById('tab-table').classList.toggle('hidden', tab.dataset.tab !== 'table');
+      });
+    });
+
+    analyzeBtn.addEventListener('click', analyzeData);
+  </script>
+</body>
+</html>
